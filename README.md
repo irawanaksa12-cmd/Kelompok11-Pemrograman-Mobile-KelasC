@@ -4,7 +4,7 @@ Prototype aplikasi Android berbasis Flutter untuk pelaporan kerusakan fasilitas 
 
 ## Status proyek
 
-**Tahap: Prototype UI/UX dan perancangan sistem.** Proyek ini menggunakan data dummy lokal. Firebase Authentication, Cloud Firestore, Firebase Storage, Firebase Cloud Messaging, OpenStreetMap tiles, dan geocoding belum dihubungkan.
+**Tahap: Integrasi Firebase.** Autentikasi (Firebase Auth), data (Cloud Firestore), dan foto (Firebase Storage) sudah nyata. Notifikasi berupa notifikasi dalam aplikasi (Firestore real-time); push notification FCM belum diimplementasikan. Lihat `firestore.rules` dan `storage.rules`. Wajib menaruh `google-services.json` di `android/app/`.
 
 ## Teknologi rancangan
 

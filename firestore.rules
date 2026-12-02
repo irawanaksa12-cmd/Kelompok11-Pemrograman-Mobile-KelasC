@@ -1,0 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    // Kode aktivasi disimpan di config/adminActivation (field "code"); klien TIDAK bisa membacanya.
+    function validAdminCode(code) {
+      return code is string
+        && code == get(/databases/$(database)/documents/config/adminActivation).data.code;
+    }
+
+    match /config/{doc} {
+      allow read, write: if false;   // hanya lewat Firebase Console / Admin SDK
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Mahasiswa: tanpa kode. Admin: wajib kode yang cocok.
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && (
+          (request.resource.data.role == 'mahasiswa' && !('activationCode' in request.resource.data))
+          ||
+          (request.resource.data.role == 'admin' && validAdminCode(request.resource.data.get('activationCode', '')))
+        );
+
+      allow update: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['role', 'activationCode', 'fullName', 'nim', 'updatedAt'])
+        && (
+          // update profil biasa: role & kode tidak berubah
+          (request.resource.data.role == resource.data.role
+            && request.resource.data.get('activationCode', null) == resource.data.get('activationCode', null))
+          ||
+          // promosi ke admin hanya dengan kode valid
+          (request.resource.data.role == 'admin' && validAdminCode(request.resource.data.get('activationCode', '')))
+        );
+
+      allow delete: if false;
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'Menunggu';
+      allow read: if isAdmin() || (signedIn() && resource.data.reporterId == request.auth.uid);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'adminNote', 'assignedAdminId', 'updatedAt', 'completedAt']);
+      allow delete: if false;
+
+      match /handlingHistories/{historyId} {
+        allow read: if isAdmin()
+          || (signedIn() && get(/databases/$(database)/documents/reports/$(reportId)).data.reporterId == request.auth.uid);
+        allow create: if isAdmin();
+        allow update, delete: if false;
+      }
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      // Admin boleh membuat notifikasi untuk mahasiswa; mahasiswa hanya untuk dirinya (laporan terkirim).
+      allow create: if isAdmin()
+        || (signedIn() && request.resource.data.userId == request.auth.uid
+            && request.resource.data.type == 'report_created');
+      allow update: if signedIn() && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      allow delete: if false;
+    }
+  }
+}
